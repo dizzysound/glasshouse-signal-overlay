@@ -661,7 +661,8 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
     restoreOnce = null;
     loadSettings(function () {
       if (before) {
-        if (before.markers) setMarkers(true, before.until);
+        // A deadline that passed while the page was away restores as off: a zero-delay timer would close the window before the key press is handled.
+        if (before.markers && (!before.until || before.until > Date.now())) setMarkers(true, before.until);
         if (before.view !== 'hidden') { scopeIndex = before.idx || 0; return load(function () { setView(before.view); handleAction(p); }); }
       }
       handleAction(p);
