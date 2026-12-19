@@ -57,14 +57,8 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
   var ID = 'signal-overlay';
   var PORT = 8080;                // Glasshouse's port, unless the owner changed it on the Server tab
   var BASE = 'http://localhost:' + PORT;
+  function usePort(p) { var n = parseInt(p && p.port, 10); if (n > 0 && n < 65536) BASE = 'http://localhost:' + n; }
   var KEY = { ok: 13, back: 461, backspace: 8, left: 37, up: 38, right: 39, down: 40 };
-  // Debug hook for the bench: empty in a release, the job fills it with a listener's URL.
-  var DBG = '';
-  function dbg(m) { if (!DBG) return; try { var x = new XMLHttpRequest(); x.open('GET', DBG + '?t=' + Date.now() + '&m=' + encodeURIComponent(m)); x.send(); } catch (e) {} }
-  window.onerror = function (m, u, l) { dbg('error ' + m + ' @' + l); };
-  document.addEventListener('visibilitychange', function () { dbg('visibility ' + document.visibilityState); });
-  window.addEventListener('pagehide', function () { dbg('pagehide'); });
-  window.addEventListener('unload', function () { dbg('unload'); });
   var STRIP_MS = 7000;
   var SCOPE_MS = 120000;
   var PANEL_MS = 20000;
@@ -77,7 +71,7 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
   var W = 1920, H = 1080;
   var DEFAULTS = { corner: 'tr', background: 'glass', grid: false, cross: true, safeAction: false, safeTitle: false, aspect: 'off', colour: 'white', thickness: 2, pitch: 120, markerMinutes: 10 };
   var settings = DEFAULTS;
-  var markersOn = false, markersKey = '', markersTimer = null;
+  var markersOn = false, markersKey = '', markersTimer = null, markersUntil = 0;
   var view = 'hidden', signal = null, idle = null, refresh = null, closing = false, scopeIndex = 0, scopeTimer = null, scopeToken = 0, lastOk = Date.now();
 
   function $(id) { return document.getElementById(id); }
@@ -100,7 +94,7 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
   // a few seconds so the press that caused it carries on from where the window was.
   var STATE_KEY = 'signalOverlayState', STATE_MS = 15000;
   function saveState() {
-    try { window.localStorage.setItem(STATE_KEY, JSON.stringify({ t: Date.now(), view: view, idx: scopeIndex, markers: markersOn })); } catch (e) {}
+    try { window.localStorage.setItem(STATE_KEY, JSON.stringify({ t: Date.now(), view: view, idx: scopeIndex, markers: markersOn, until: markersUntil })); } catch (e) {}
   }
   function clearState() { try { window.localStorage.removeItem(STATE_KEY); } catch (e) {} }
   function readState() {
@@ -111,7 +105,6 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
     } catch (e) { return null; }
   }
   function close(why) {
-    dbg('close ' + (why || '?') + ' view=' + view);
     if (closing) return;
     closing = true;
     clearState();
@@ -127,6 +120,7 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
   function dismiss() {
     if (!markersOn) return close('dismiss');
     clearTimeout(idle);
+    stopScope();
     view = 'hidden';
     saveState();
     document.body.className = '';
@@ -604,10 +598,14 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
     saveState();
   }
   // The markers are left up for a while only: static lines kept for hours would burn into an OLED.
-  function setMarkers(on) {
+  function setMarkers(on, until) {
     markersOn = on;
     clearTimeout(markersTimer);
-    if (on && settings.markerMinutes > 0) markersTimer = setTimeout(function () { setMarkers(false); if (view === 'hidden') close('markers-timeout'); }, settings.markerMinutes * 60000);
+    markersUntil = 0;
+    if (on && settings.markerMinutes > 0) {
+      markersUntil = until || Date.now() + settings.markerMinutes * 60000;
+      markersTimer = setTimeout(function () { setMarkers(false); if (view === 'hidden') close('markers-timeout'); }, Math.max(0, markersUntil - Date.now()));
+    }
     var st = {};
     for (var name in settings) if (settings.hasOwnProperty(name)) st[name] = settings[name];
     st.markers = on;
@@ -626,11 +624,11 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
     getJson(BASE + '/api/signal', function (j) {
       if (closing) return;
       if (!j || !j.ok || !j.signal) {
-        dbg('signal fail ' + (j ? JSON.stringify(j).slice(0, 80) : 'null'));
         if (view === 'hidden' && !markersOn) return close('signal-hidden');
         return Date.now() - lastOk > STALE_MS ? close('stale') : null;
       }
       lastOk = Date.now();
+      if (view !== 'hidden') saveState();
       signal = j.signal;
       if (cb) cb();
       else if (view !== 'hidden') draw();
@@ -658,12 +656,12 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
   }
   // Opened by { "action": "signal" | "scopes" | "markers" }, or with none from the dashboard's Open.
   function opened(p) {
-    dbg('opened ' + JSON.stringify(p) + ' view=' + view + ' idx=' + scopeIndex);
+    usePort(p);
     var before = restoreOnce;
     restoreOnce = null;
     loadSettings(function () {
       if (before) {
-        if (before.markers) setMarkers(true);
+        if (before.markers) setMarkers(true, before.until);
         if (before.view !== 'hidden') { scopeIndex = before.idx || 0; return load(function () { setView(before.view); handleAction(p); }); }
       }
       handleAction(p);
@@ -682,7 +680,6 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
 
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode;
-    dbg('key ' + k);
     if (k === KEY_BLUE) { if (!cycleLayout()) return; }
     else if (k === KEY.back || k === KEY.backspace) view === 'hidden' ? close('back') : dismiss();
     // OK on the full panel goes on to the first scope, so the scopes stay reachable with no key set to the scopes action.
@@ -691,10 +688,9 @@ html,body{width:1920px;height:1080px;background:transparent;overflow:hidden;font
     else return;
     e.preventDefault();
   }, true);
+  document.addEventListener('visibilitychange', function () { if (!closing && document.visibilityState === 'hidden') saveState(); });
   document.addEventListener('webOSRelaunch', function () { opened(launchParams()); });
 
-  dbg('start ' + location.href);
-  setInterval(function () { dbg('beat view=' + view + ' idx=' + scopeIndex + ' closing=' + closing); }, 1000);
   var restoreOnce = readState();
   opened(launchParams());
   startRefresh();
