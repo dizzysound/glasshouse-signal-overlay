@@ -1,0 +1,27 @@
+{
+  "api": 2,
+  "permissions": ["screen", "screenImage"],
+  "settings": [
+    { "key": "corner", "type": "select", "label": "Where the strip sits", "default": "tr",
+      "options": [{ "value": "tl", "label": "Top left" }, { "value": "tr", "label": "Top right" }, { "value": "bl", "label": "Bottom left" }, { "value": "br", "label": "Bottom right" }] },
+    { "key": "background", "type": "select", "label": "Background", "default": "glass",
+      "options": [{ "value": "glass", "label": "See-through" }, { "value": "solid", "label": "Solid black" }] },
+    { "key": "grid", "type": "toggle", "label": "Markers: grid", "default": false },
+    { "key": "cross", "type": "toggle", "label": "Markers: centre cross", "default": true },
+    { "key": "safeAction", "type": "toggle", "label": "Markers: action safe area (93 %)", "default": false },
+    { "key": "safeTitle", "type": "toggle", "label": "Markers: title safe area (90 %)", "default": false },
+    { "key": "aspect", "type": "select", "label": "Markers: aspect frame", "default": "off",
+      "options": [{ "value": "off", "label": "Off" }, { "value": "4:3", "label": "4:3" }, { "value": "1.85", "label": "1.85:1" }, { "value": "2.35", "label": "2.35:1" }, { "value": "2.39", "label": "2.39:1" }] },
+    { "key": "colour", "type": "select", "label": "Markers: colour", "default": "white",
+      "options": [{ "value": "white", "label": "White" }, { "value": "red", "label": "Red" }, { "value": "green", "label": "Green" }, { "value": "yellow", "label": "Yellow" }, { "value": "cyan", "label": "Cyan" }, { "value": "magenta", "label": "Magenta" }] },
+    { "key": "thickness", "type": "number", "label": "Markers: line width (pixels)", "min": 1, "max": 6, "step": 1, "default": 2 },
+    { "key": "pitch", "type": "number", "label": "Markers: grid spacing (pixels)", "min": 60, "max": 360, "step": 60, "default": 120 },
+    { "key": "markerMinutes", "type": "number", "label": "Markers stay up for (minutes, 0 = until closed)", "min": 0, "max": 120, "step": 5, "default": 10,
+      "help": "Lines left up for hours can burn into an OLED panel." }
+  ],
+  "actions": [
+    { "id": "signal", "label": "Signal info" },
+    { "id": "scopes", "label": "Scopes" },
+    { "id": "markers", "label": "Markers" }
+  ]
+}
